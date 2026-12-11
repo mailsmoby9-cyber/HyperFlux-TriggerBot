@@ -28,18 +28,36 @@ jobs:
         with:
           gradle-version: '9.2.1'
 
-      - name: Find project
+      - name: Extract ZIP and find project
         id: project
         shell: bash
         run: |
-          if [ -f gradle.properties ] && [ -f build.gradle ]; then
-            echo "dir=." >> "$GITHUB_OUTPUT"
-          elif [ -f zentrix/gradle.properties ] && [ -f zentrix/build.gradle ]; then
-            echo "dir=zentrix" >> "$GITHUB_OUTPUT"
-          else
-            echo "::error::Не найдены gradle.properties и build.gradle. Распакуй ZIP в репозиторий."
+          ZIP=$(find . -type f -iname 'zentrix-src*.zip' -print -quit)
+
+          if [ -z "$ZIP" ]; then
+            echo "::error::ZIP-файл zentrix-src не найден в репозитории"
             exit 1
           fi
+
+          mkdir -p "$RUNNER_TEMP/zentrix-source"
+          unzip -q "$ZIP" -d "$RUNNER_TEMP/zentrix-source"
+
+          PROPERTIES=$(find "$RUNNER_TEMP/zentrix-source" \
+            -type f -name gradle.properties -print -quit)
+
+          if [ -z "$PROPERTIES" ]; then
+            echo "::error::В ZIP не найден gradle.properties"
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$PROPERTIES")
+
+          if [ ! -f "$PROJECT_DIR/build.gradle" ]; then
+            echo "::error::Рядом с gradle.properties не найден build.gradle"
+            exit 1
+          fi
+
+          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
 
       - name: Fix build settings
         working-directory: ${{ steps.project.outputs.dir }}
