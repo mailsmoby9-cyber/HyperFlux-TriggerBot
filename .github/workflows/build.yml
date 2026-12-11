@@ -12,8 +12,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Download repository
+        uses: actions/checkout@v4
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
@@ -26,7 +28,21 @@ jobs:
         with:
           gradle-version: '9.2.1'
 
-      - name: Fix build configuration (Java sources are untouched)
+      - name: Find project
+        id: project
+        shell: bash
+        run: |
+          if [ -f gradle.properties ] && [ -f build.gradle ]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          elif [ -f zentrix/gradle.properties ] && [ -f zentrix/build.gradle ]; then
+            echo "dir=zentrix" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Не найдены gradle.properties и build.gradle. Распакуй ZIP в репозиторий."
+            exit 1
+          fi
+
+      - name: Fix build settings
+        working-directory: ${{ steps.project.outputs.dir }}
         shell: bash
         run: |
           cat > settings.gradle <<'EOF'
@@ -39,9 +55,11 @@ jobs:
           }
           rootProject.name = 'zentrix'
           EOF
+
           sed -i 's/^loom_version=.*/loom_version=1.14.10/' gradle.properties
 
-      - name: Build
+      - name: Build JAR
+        working-directory: ${{ steps.project.outputs.dir }}
         run: gradle build --no-daemon --stacktrace
 
       - name: Upload JAR
@@ -49,7 +67,7 @@ jobs:
         with:
           name: zentrix-jar
           path: |
-            build/libs/*.jar
-            !build/libs/*-sources.jar
-            !build/libs/*-dev.jar
+            ${{ steps.project.outputs.dir }}/build/libs/*.jar
+            !${{ steps.project.outputs.dir }}/build/libs/*-sources.jar
+            !${{ steps.project.outputs.dir }}/build/libs/*-dev.jar
           if-no-files-found: error
